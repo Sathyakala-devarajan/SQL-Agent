@@ -1,0 +1,14 @@
+# Pinned to the major versions this project was tested with.
+# LangChain 1.x is REQUIRED for HumanInTheLoopMiddleware (do not use 0.3.x).
+langchain>=1.0.0,<2.0.0
+langchain-core>=1.0.0,<2.0.0
+langchain-groq>=1.0.0,<2.0.0
+langgraph>=1.0.0,<2.0.0
+langgraph-checkpoint>=3.0.0,<5.0.0
+sqlalchemy>=2.0.0,<3.0.0
+pymysql>=1.1.0,<2.0.0
+pandas>=2.0.0,<4.0.0
+matplotlib>=3.7.0,<4.0.0
+sqlglot>=25.0.0,<31.0.0
+python-dotenv>=1.0.0,<2.0.0
+streamlit>=1.35.0,<2.0.0
