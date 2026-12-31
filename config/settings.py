@@ -96,9 +96,13 @@ def validate_config():
 def groq_key_diagnostic():
     """Safe format check for the Groq key; never returns the key itself."""
     key = GROQ_API_KEY or ""
+    import hashlib
     return {
         "present": bool(key),
         "length": len(key),
         "starts_with_gsk": key.startswith("gsk_"),
         "has_spaces": any(ch.isspace() for ch in key),
+        "ascii_only": key.isascii(),
+        "last4": key[-4:] if len(key) >= 4 else "",
+        "fingerprint": hashlib.sha256(key.encode()).hexdigest()[:10] if key else "",
     }
