@@ -8,7 +8,7 @@ from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
-from config.settings import GROQ_API_KEY, GROQ_MODEL, validate_config
+from config.settings import DEMO_MODE, GROQ_API_KEY, GROQ_MODEL, validate_config
 from config.database import test_connection
 from workflow.graph import build_workflow
 from ui.presentation import (
@@ -222,9 +222,13 @@ if _config_problems:
     st.error("Setup is not complete yet. Fix these in your .env file, then restart the app:")
     for _problem in _config_problems:
         st.write(f"- {_problem}")
-    st.info("Copy .env.example to .env, add your Groq API key and MySQL "
-            "credentials, set DB_NAME and ALLOWED_TABLES to your real tables. "
-            "See FIXES.md for step-by-step Windows instructions.")
+    if DEMO_MODE:
+        st.info("Demo mode needs only GROQ_API_KEY in Streamlit Secrets "
+                "(App settings -> Secrets), plus DEMO_MODE = \"true\".")
+    else:
+        st.info("Copy .env.example to .env, add your Groq API key and MySQL "
+                "credentials, set DB_NAME and ALLOWED_TABLES to your real tables. "
+                "See FIXES.md for step-by-step Windows instructions.")
     st.stop()
 
 st.markdown('<div class="main-title">📊 AI SQL Data Assistant</div>', unsafe_allow_html=True)
@@ -233,11 +237,17 @@ st.markdown(
     'checks it, requests your approval, and explains the results.</div>',
     unsafe_allow_html=True,
 )
+if DEMO_MODE:
+    st.info("🧪 **Demo mode — sample sales data.** You are exploring 500 sample "
+            "orders (2024–2025) across products, categories, regions and cities. "
+            "No real database is connected; ask a question below to try the agent.")
 
 with st.sidebar:
     st.header("About this application")
     st.write(
-        "This application lets you explore your MySQL data without manually "
+        ("This demo lets you explore sample sales data without manually "
+         if DEMO_MODE else
+         "This application lets you explore your MySQL data without manually ") +
         "writing every SQL query. You ask a question in everyday English; "
         "the AI prepares a SQL query and explains the result."
     )
@@ -246,7 +256,7 @@ with st.sidebar:
     st.markdown(
         """
         1. **Ask** – Enter a question.
-        2. **Generate SQL** – AI converts it into a MySQL query.
+        2. **Generate SQL** – AI converts it into a SQL query.
         3. **Validate** – A validator checks that it is a permitted read-only query.
         4. **Human approval** – LangChain HumanInTheLoopMiddleware pauses the database tool.
         5. **Execute** – The tool runs only after you approve it.
@@ -257,23 +267,34 @@ with st.sidebar:
     )
     st.divider()
     st.subheader("Database connection")
-    if st.button("Test MySQL connection", use_container_width=True):
+    if st.button("Test demo data" if DEMO_MODE else "Test MySQL connection",
+                 use_container_width=True):
         try:
             test_connection()
             st.session_state.db_checked = True
             st.session_state.db_error = None
-            st.success("MySQL connection successful.")
+            st.success("Demo sample data is ready." if DEMO_MODE
+                       else "MySQL connection successful.")
         except Exception as exc:
             st.session_state.db_checked = False
             st.session_state.db_error = str(exc)
-            st.error("Connection failed. Check your .env settings.")
+            st.error("Connection failed. Check your settings/secrets.")
     if st.session_state.db_error:
         with st.expander("View connection error"):
             st.code(strip_ansi(st.session_state.db_error))
-    st.caption("Credentials are read from your local .env file.")
+    st.caption("Demo mode: sample data only, no database credentials needed."
+               if DEMO_MODE else
+               "Credentials are read from your local .env file.")
 
 st.subheader("Ask your data question")
 examples = [
+    "Show total sales by month for 2024 and 2025.",
+    "Which product category has the highest total sales?",
+    "Show the top 10 products by total revenue.",
+    "Show total sales by region.",
+    "How many orders are there in each city?",
+    "Show the top 10 customers by total order value.",
+] if DEMO_MODE else [
     "Show the total sales by month.",
     "Which product category has the highest sales?",
     "Show the top 10 customers by total order value.",
@@ -439,7 +460,9 @@ if st.session_state.question_history:
 
 st.divider()
 st.caption(
-    "Learning-project note: use a dedicated MySQL account with SELECT-only permissions. "
+    ("Learning-project note: this demo uses synthetic sample data. "
+     if DEMO_MODE else
+     "Learning-project note: use a dedicated MySQL account with SELECT-only permissions. ") +
     "Review every proposed query before approving it. Session memory is temporary and "
     "is cleared when the Streamlit session or application restarts."
 )

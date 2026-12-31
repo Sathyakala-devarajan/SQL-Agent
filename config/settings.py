@@ -39,6 +39,19 @@ def _int(name, default):
     except ValueError:
         return default
 
+def _bool(name, default=False):
+    value = _get(name, "").strip().lower()
+    if value in {"true", "1", "yes", "y", "on"}:
+        return True
+    if value in {"false", "0", "no", "n", "off"}:
+        return False
+    return default
+
+# DEMO_MODE=true runs against seeded sample sales data (SQLite) instead of
+# MySQL - used for the Streamlit Community Cloud demo deployment.
+DEMO_MODE = _bool("DEMO_MODE", False)
+DEMO_TABLES = ("order_details_v1", "product_hierarchy_v1", "store_cities_v1")
+
 GROQ_API_KEY = _get("GROQ_API_KEY")
 GROQ_MODEL = _get("GROQ_MODEL", "openai/gpt-oss-120b")
 DB_HOST = _get("DB_HOST", "127.0.0.1")
@@ -46,20 +59,28 @@ DB_PORT = _int("DB_PORT", 3306)
 DB_USER = _get("DB_USER")
 DB_PASSWORD = _get("DB_PASSWORD")
 DB_NAME = _get("DB_NAME")
-ALLOWED_TABLES = {i.strip().lower() for i in _get(
-    "ALLOWED_TABLES",
-    "order_details_v1,product_hierarchy_v1,store_cities_v1").split(",") if i.strip()}
+_allowed_raw = _get("ALLOWED_TABLES", "")
+# In demo mode the sample tables are the default; ignore the generic
+# placeholder example from older templates so the demo works out of the box.
+if DEMO_MODE and _allowed_raw.strip().lower() in ("", "orders,customers,products"):
+    _allowed_raw = ",".join(DEMO_TABLES)
+ALLOWED_TABLES = {i.strip().lower() for i in _allowed_raw.split(",") if i.strip()} \
+    or set(DEMO_TABLES)
 MAX_ROWS = min(max(_int("MAX_ROWS", 1000), 1), 1000)
 
 def validate_config():
     """Return human-readable setup problems (empty list = ready to run)."""
     problems = []
-    for name, value in {"GROQ_API_KEY": GROQ_API_KEY, "DB_USER": DB_USER,
-                        "DB_PASSWORD": DB_PASSWORD, "DB_NAME": DB_NAME}.items():
+    # Demo mode uses seeded sample data: only the Groq key is required.
+    required = {"GROQ_API_KEY": GROQ_API_KEY}
+    if not DEMO_MODE:
+        required.update({"DB_USER": DB_USER, "DB_PASSWORD": DB_PASSWORD,
+                         "DB_NAME": DB_NAME})
+    for name, value in required.items():
         if value.lower() in _PLACEHOLDERS:
             problems.append(f"{name} is missing or still a placeholder in .env or Streamlit Secrets")
     if not ALLOWED_TABLES:
         problems.append("ALLOWED_TABLES is empty in .env or Streamlit Secrets")
-    if not (1 <= DB_PORT <= 65535):
+    if not DEMO_MODE and not (1 <= DB_PORT <= 65535):
         problems.append(f"DB_PORT is not a valid port: {DB_PORT}")
     return problems

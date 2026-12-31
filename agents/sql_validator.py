@@ -2,7 +2,11 @@ import re
 
 import sqlglot
 from sqlglot import exp
-from config.settings import ALLOWED_TABLES, MAX_ROWS
+from config.settings import ALLOWED_TABLES, DEMO_MODE, MAX_ROWS
+
+# Generated SQL dialect follows the active database: SQLite in demo mode,
+# MySQL otherwise. Parsing/rendering must match or strftime() etc. break.
+DIALECT = "sqlite" if DEMO_MODE else "mysql"
 
 BLOCKED_NODES = (
     exp.Insert, exp.Update, exp.Delete, exp.Drop, exp.Create, exp.Alter,
@@ -17,11 +21,13 @@ def strip_ansi(text) -> str:
     return _ANSI_RE.sub("", str(text or ""))
 
 BLOCKED_FUNCTIONS = {"LOAD_FILE", "SLEEP", "BENCHMARK", "GET_LOCK",
-                     "RELEASE_LOCK", "USER", "CURRENT_USER", "VERSION"}
+                     "RELEASE_LOCK", "USER", "CURRENT_USER", "VERSION",
+                     # SQLite file/extension access must never run.
+                     "LOAD_EXTENSION", "READFILE", "WRITEFILE"}
 
 def validate_sql(query: str) -> dict:
     try:
-        statements = sqlglot.parse(query, read="mysql")
+        statements = sqlglot.parse(query, read=DIALECT)
         if len(statements) != 1 or statements[0] is None:
             return {"valid": False, "repairable": False, "query": query, "message": "Only one SQL statement is allowed."}
 
@@ -35,7 +41,7 @@ def validate_sql(query: str) -> dict:
             node = _item[0] if isinstance(_item, tuple) else _item
             if isinstance(node, BLOCKED_NODES):
                 return {"valid": False, "repairable": False, "query": query, "message": "Write or DDL operations are not allowed."}
-            if isinstance(node, exp.Func) and node.sql(dialect="mysql").split("(")[0].strip().upper() in BLOCKED_FUNCTIONS:
+            if isinstance(node, exp.Func) and node.sql(dialect=DIALECT).split("(")[0].strip().upper() in BLOCKED_FUNCTIONS:
                 return {"valid": False, "repairable": False, "query": query, "message": "That SQL function is not allowed."}
             if isinstance(node, exp.Lock):
                 return {"valid": False, "repairable": False, "query": query, "message": "Locking clauses (FOR UPDATE) are not allowed."}
@@ -72,7 +78,7 @@ def validate_sql(query: str) -> dict:
             if int(limit_expr.this) < 1 or int(limit_expr.this) > MAX_ROWS:
                 return {"valid": False, "repairable": False, "query": query, "message": f"LIMIT must be between 1 and {MAX_ROWS}."}
 
-        safe_sql = tree.sql(dialect="mysql")
+        safe_sql = tree.sql(dialect=DIALECT)
         return {"valid": True, "repairable": False, "query": safe_sql, "message": "SQL passed read-only validation."}
     except Exception as exc:
         # Parse/syntax failure (e.g. "Expected END after CASE"): the LLM can

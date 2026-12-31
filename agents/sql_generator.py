@@ -2,7 +2,7 @@ import re
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
 from config.database import get_database_schema
-from config.settings import MAX_ROWS
+from config.settings import DEMO_MODE, MAX_ROWS
 
 # Shared by first generation and auto-repair. Complex percentage/CASE queries
 # are where LLMs most often drop an END or a closing parenthesis, which made
@@ -31,11 +31,35 @@ Strict MySQL syntax rules (follow exactly):
 """
 
 
+STRICT_SQLITE_RULES = """
+Strict SQLite syntax rules (follow exactly):
+- Return exactly ONE read-only SELECT (or WITH ... SELECT) statement.
+  SQL only: no markdown fences, no explanation, no comments, and never
+  INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/TRUNCATE.
+- Use only tables/columns in the supplied schema, with explicit JOINs.
+  order_date is stored as ISO text 'YYYY-MM-DD'.
+- This is SQLite, NOT MySQL. Never use DATE_FORMAT, CURDATE, NOW, DATE_SUB,
+  DATE_ADD, INTERVAL, MONTH(), YEAR(), IFNULL is allowed but prefer COALESCE.
+- Month grouping: strftime('%Y-%m', order_date) AS month.
+  Year: strftime('%Y', order_date). Today: date('now').
+  Relative dates: date('now', '-2 days'), date(order_date, '+1 month').
+- Balance every parenthesis. Every CASE must be complete:
+  CASE WHEN <condition> THEN <value> ELSE <value> END.
+- Percentage pattern: (COUNT(DISTINCT CASE WHEN <condition>
+  THEN od.customer_id ELSE NULL END) * 100.0)
+  / NULLIF(COUNT(DISTINCT od.customer_id), 0)
+- Keep the query as simple as the question allows.
+- Add a LIMIT no greater than {max_rows}.
+"""
+
+DIALECT_NAME = "SQLite" if DEMO_MODE else "MySQL"
+STRICT_RULES = STRICT_SQLITE_RULES if DEMO_MODE else STRICT_MYSQL_RULES
+
+
 def build_sql_generator(llm):
     prompt = ChatPromptTemplate.from_messages([
-        ("system", """
-You are a careful MySQL analytics SQL generator.
-""" + STRICT_MYSQL_RULES + """
+        ("system", "\nYou are a careful " + DIALECT_NAME
+         + " analytics SQL generator.\n" + STRICT_RULES + """
 Schema:
 {schema}
 """),
@@ -49,11 +73,11 @@ def build_sql_repair(llm):
     """Chain used only when validation fails to PARSE the generated SQL."""
     prompt = ChatPromptTemplate.from_messages([
         ("system", """
-You repair broken MySQL analytics SQL. The previous query failed parsing/
+You repair broken SQL analytics SQL. The previous query failed parsing/
 validation; rewrite it as one correct query that answers the same question
 with the same tables, columns, filters and meaning. Fix syntax only - do
 not change the business logic, do not add tables, and do not weaken safety.
-""" + STRICT_MYSQL_RULES + """
+""" + STRICT_RULES + """
 Schema:
 {schema}
 """),
@@ -77,7 +101,8 @@ def _schema_text() -> str:
     )
     if not schema_text:
         raise RuntimeError(
-            "No allowlisted tables were found. Check DB_NAME and ALLOWED_TABLES in .env."
+            "No allowlisted tables were found. Check ALLOWED_TABLES"
+            + ("" if DEMO_MODE else " and DB_NAME") + " in .env / Streamlit Secrets."
         )
     return schema_text
 

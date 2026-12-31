@@ -226,32 +226,42 @@ Quick self-checks without API key/MySQL:
 
 ## Deploy on Streamlit Community Cloud
 
+### Demo deployment (sample data, recommended first)
+
+The app has a built-in **demo mode**: it seeds 500 sample sales orders
+(2024-2025) into a temporary SQLite database automatically, so the public
+demo works without any database server.
+
 1. Push this repository to GitHub (public repo:
    `Sathyakala-devarajan/SQL-Agent`). Never commit `.env` or
-   `.streamlit/secrets.toml` — both are listed in `.gitignore`.
+   `.streamlit/secrets.toml` - both are listed in `.gitignore`.
 2. Go to https://share.streamlit.io and sign in with GitHub.
-3. Click **Create app** → **Deploy a public app from GitHub**.
+3. Click **Create app** -> **Deploy a public app from GitHub**.
 4. Select repository `Sathyakala-devarajan/SQL-Agent`, branch `main`,
    and main file path `streamlit_app.py`.
-5. Open **Advanced settings → Secrets** and paste the keys from
-   `.streamlit/secrets.toml.example` with your real values
-   (`GROQ_API_KEY`, `GROQ_MODEL`, `DB_HOST`, `DB_PORT`, `DB_USER`,
-   `DB_PASSWORD`, `DB_NAME`, `ALLOWED_TABLES`, `MAX_ROWS`).
-   The app reads Streamlit Secrets automatically when environment
-   variables are not set.
-6. Click **Deploy**. After it starts, use **Test MySQL connection**
-   in the sidebar before asking a question.
+5. Open **Advanced settings -> Secrets** and paste only:
 
-### Important: database must be reachable from the cloud
+   ```toml
+   GROQ_API_KEY = "your_real_groq_api_key"
+   DEMO_MODE = "true"
+   ```
+
+6. Click **Deploy**. The app shows a "Demo mode - sample sales data"
+   banner; try "Show total sales by month for 2024 and 2025."
+
+### Real MySQL deployment (later)
+
+Set `DEMO_MODE = "false"` in Secrets and add `DB_HOST`, `DB_PORT`,
+`DB_USER`, `DB_PASSWORD`, `DB_NAME` and `ALLOWED_TABLES`
+(see `.streamlit/secrets.toml.example`).
 
 Streamlit Community Cloud **cannot connect to MySQL on your laptop**
 (`localhost` / `127.0.0.1` will not work in deployment). For the live
-app you need a **cloud MySQL database** (for example a hosted MySQL
-instance from a cloud provider) with:
+app you need a **cloud MySQL database** with:
 
 - a read-only user (`SELECT` only) for the agent,
 - remote connections allowed from Streamlit Cloud, and
 - the exact tables named in `ALLOWED_TABLES`.
 
 Keep the Groq API key and database password only in Streamlit Secrets
-(or your local `.env`) — never in GitHub code or the README.
+(or your local `.env`) - never in GitHub code or the README.
