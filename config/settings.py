@@ -25,13 +25,20 @@ def _secret(name):
     except Exception:
         return ""
 
+def _clean(value):
+    # Strip whitespace and stray surrounding quotes from pasted secrets.
+    value = str(value).strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        value = value[1:-1].strip()
+    return value
+
 def _get(name, default=""):
     # Environment (.env / host env vars) wins; Streamlit Secrets is fallback.
-    value = os.getenv(name, "").strip()
+    value = _clean(os.getenv(name, ""))
     if value:
         return value
     secret = _secret(name)
-    return secret if secret else default
+    return _clean(secret) if secret else default
 
 def _int(name, default):
     try:
@@ -84,3 +91,14 @@ def validate_config():
     if not DEMO_MODE and not (1 <= DB_PORT <= 65535):
         problems.append(f"DB_PORT is not a valid port: {DB_PORT}")
     return problems
+
+
+def groq_key_diagnostic():
+    """Safe format check for the Groq key; never returns the key itself."""
+    key = GROQ_API_KEY or ""
+    return {
+        "present": bool(key),
+        "length": len(key),
+        "starts_with_gsk": key.startswith("gsk_"),
+        "has_spaces": any(ch.isspace() for ch in key),
+    }
