@@ -234,6 +234,10 @@ def _month_series(series: pd.Series) -> pd.Series | None:
         return None
     if values.map(lambda value: bool(_MONTH_RE.match(value))).mean() >= 0.8:
         return pd.to_datetime(series.astype(str).str.slice(0, 7), format="%Y-%m", errors="coerce")
+    for fmt in ("%b %Y", "%B %Y", "%b-%Y", "%B-%Y", "%Y/%m", "%m/%Y"):
+        parsed = pd.to_datetime(values, format=fmt, errors="coerce")
+        if parsed.notna().mean() >= 0.8:
+            return pd.to_datetime(series.astype(str).str.strip(), format=fmt, errors="coerce")
     name = str(series.name).lower()
     if "month" in name:
         parsed = pd.to_datetime(series, errors="coerce")
@@ -389,6 +393,78 @@ def chart_data(df: pd.DataFrame) -> tuple[pd.DataFrame, str, str, bool] | None:
     chart.columns = [humanize_column(y_col)]
     chart.index.name = humanize_column(x_col)
     return chart, humanize_column(x_col), humanize_column(y_col), False
+
+
+def chart_y_limits(values, *, zero_baseline: bool = False) -> tuple[float, float] | None:
+    """Y-axis limits from the data itself, with padding.
+
+    Line charts get [min - pad, max + pad] so the trend is visible instead
+    of being flattened by an auto-scaled axis far below zero. Bar charts
+    keep a zero baseline. All-positive data never dips below zero.
+    """
+    numeric = pd.to_numeric(pd.Series(list(values)), errors="coerce").dropna()
+    numeric = numeric[numeric.map(math.isfinite)]
+    if numeric.empty:
+        return None
+    low, high = float(numeric.min()), float(numeric.max())
+    span = high - low
+    pad = span * 0.1 if span > 0 else max(abs(high) * 0.1, 1.0)
+    lower, upper = low - pad, high + pad
+    if zero_baseline:
+        lower = min(0.0, lower) if low < 0 else 0.0
+        upper = max(0.0, upper)
+    elif low >= 0:
+        lower = max(0.0, lower)
+    if upper <= lower:
+        upper = lower + 1.0
+    return lower, upper
+
+
+def build_chart_figure(chart_df: pd.DataFrame, x_label: str, y_label: str,
+                       chart_type: str = "Line"):
+    """Matplotlib figure that plots rows in chart_df order.
+
+    Streamlit's built-in line/bar charts re-sort text x labels (so
+    "Jan 2024", "Feb 2024" became Apr, Aug, Dec...) and auto-scale the
+    y-axis. Plotting against positional x keeps the chronological order
+    chart_data() already produced, and chart_y_limits() keeps the scale
+    tied to the data.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FuncFormatter
+
+    y_col = chart_df.columns[0]
+    plot_df = chart_df.copy()
+    plot_df[y_col] = pd.to_numeric(plot_df[y_col], errors="coerce")
+    plot_df = plot_df.dropna(subset=[y_col])
+    labels = [str(value) for value in plot_df.index]
+    positions = list(range(len(plot_df)))
+    values = plot_df[y_col].astype(float)
+
+    fig, ax = plt.subplots(figsize=(10, 4.2))
+    if chart_type == "Bar":
+        ax.bar(positions, values, color="#0F766E", width=0.65)
+    else:
+        ax.plot(positions, values, color="#0F766E", linewidth=2.2,
+                marker="o", markersize=4)
+        ax.fill_between(positions, values, alpha=0.08, color="#0F766E")
+    limits = chart_y_limits(values, zero_baseline=(chart_type == "Bar"))
+    if limits is not None:
+        ax.set_ylim(*limits)
+    ax.set_xticks(positions)
+    ax.set_xticklabels(labels, rotation=45 if len(labels) > 6 else 0,
+                       ha="right" if len(labels) > 6 else "center", fontsize=9)
+    ax.set_xlabel(x_label)
+    ax.set_ylabel(y_label)
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{v:,.0f}"))
+    ax.grid(axis="y", alpha=0.25)
+    ax.set_axisbelow(True)
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(False)
+    fig.tight_layout()
+    return fig
 
 
 def data_observations(df: pd.DataFrame) -> list[str]:

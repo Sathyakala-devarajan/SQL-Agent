@@ -13,6 +13,7 @@ from config.settings import (DEMO_MODE, GROQ_API_KEY, GROQ_MODEL,
 from config.database import test_connection
 from workflow.graph import build_workflow
 from ui.presentation import (
+    build_chart_figure,
     chart_data,
     data_observations,
     display_dataframe,
@@ -189,10 +190,12 @@ def show_structured_chart(df: pd.DataFrame):
         horizontal=True,
         key="result_chart_type",
     )
-    if chart_type == "Line":
-        st.line_chart(chart_df, y=chart_df.columns[0], use_container_width=True)
-    else:
-        st.bar_chart(chart_df, y=chart_df.columns[0], use_container_width=True)
+    # Matplotlib with positional x: preserves chronological month order and
+    # a data-based y scale (st.line_chart re-sorts text labels alphabetically).
+    fig = build_chart_figure(chart_df, x_label, y_label, chart_type)
+    st.pyplot(fig, use_container_width=True)
+    import matplotlib.pyplot as plt
+    plt.close(fig)
     st.caption(f"{chart_type} chart: {y_label} by {x_label}")
 
 
