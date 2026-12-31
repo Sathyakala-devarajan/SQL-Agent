@@ -286,11 +286,6 @@ with st.sidebar:
     if st.session_state.db_error:
         with st.expander("View connection error"):
             st.code(strip_ansi(st.session_state.db_error))
-    _diag = groq_key_diagnostic()
-    st.caption(f"Groq key check: present={_diag['present']}, "
-               f"length={_diag['length']}, starts with gsk_={_diag['starts_with_gsk']}, "
-               f"spaces={_diag['has_spaces']}, ascii={_diag['ascii_only']}, "
-               f"last4={_diag['last4']}, fingerprint={_diag['fingerprint']}")
     st.caption("Demo mode: sample data only, no database credentials needed."
                if DEMO_MODE else
                "Credentials are read from your local .env file.")
